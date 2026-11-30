@@ -1,115 +1,109 @@
-import React, { useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, ChevronRight, CircleHelp, Database, ExternalLink, Telescope } from 'lucide-react';
-import { COVERAGE, groupOrders, reps, scoped, sum } from './demoData.js';
+import React, { useRef, useState } from 'react';
+import { ArrowDown, ArrowUpRight, ChevronRight, Layers3 } from 'lucide-react';
+import { COVERAGE, MONTHS, YEAR, orders, reps, sum, monthlyPace, metrics } from './demoData.js';
 import OrbitExplorer from './OrbitExplorer.jsx';
 import './salesManagement.css';
 
-const cash = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
-const compact = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: 2 });
-const periods = [['ytd', 'YTD'], ['last3', 'Last 3 months'], ['oct', 'October']];
-const range = { ytd: 'Jan–Oct', last3: 'Aug–Oct', oct: 'Oct' };
-const modes = [['dealer', 'Dealers'], ['project', 'Projects'], ['series', 'Series']];
-const trend = (a, b) => b ? (a - b) / b * 100 : null;
+const cash = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', maximumFractionDigits:0 });
+const compact = new Intl.NumberFormat('en-US', { style:'currency', currency:'USD', notation:'compact', maximumFractionDigits:2 });
+const pct = n => n==null ? '—' : n.toFixed(1)+'%';
+const signed = (n, suffix='%') => n==null ? '—' : (n>0?'+':'')+n.toFixed(1)+suffix;
+const companyGoal=reps.reduce((total,r)=>total+r.goal,0);
+const newest=MONTHS.length-1;
+const companyNow=orders.filter(o=>o.year===YEAR);
+const companyPrior=orders.filter(o=>o.year===YEAR-1);
+const companySummary=metrics(companyNow,companyPrior,companyGoal);
+const allStats=reps.map(r=>({...r,...metrics(companyNow.filter(o=>o.rep===r.id),companyPrior.filter(o=>o.rep===r.id),r.goal)}))
+    .sort((a,b)=>b.bookings-a.bookings);
 
-function Delta({ value }) {
-    if (value === null) return <span className="sm-muted">No comparison</span>;
-    const Icon = value < 0 ? ArrowDownRight : ArrowUpRight;
-    return <span className={'sm-delta ' + (value < 0 ? 'sm-down' : 'sm-up')}><Icon size={15} aria-hidden />{value > 0 ? '+' : ''}{value.toFixed(1)}%</span>;
-}
-
-function Chart({ current, prior, selectedMonth, setSelectedMonth }) {
-    const allMonths = [...new Set(current.map(o => o.month))];
-    const pairs = allMonths.map(m => [sum(current.filter(o => o.month === m)), sum(prior.filter(o => o.month === m))]);
-    const max = Math.max(...pairs.flat()) * 1.12 || 1;
-    return (<div className="sm-chart">
-        <div className="sm-chart-head"><div><h2>Monthly bookings</h2><p>Click a month to see its orders below.</p></div>
-            <div className="sm-legend"><span><i />2026</span><span><i />2025</span></div></div>
-        <div className="sm-plot" style={{ gridTemplateColumns: 'repeat(' + allMonths.length + ', minmax(0, 1fr))' }}>
-            {pairs.map(([a, b], i) => <button key={allMonths[i]} type="button" className="sm-month"
-                aria-pressed={selectedMonth === allMonths[i]} aria-label={allMonths[i] + ' ' + cash.format(a) + ' in 2026, ' + cash.format(b) + ' in 2025'}
-                title={allMonths[i] + ' · ' + cash.format(a) + ' vs ' + cash.format(b)}
-                onClick={() => setSelectedMonth(selectedMonth === allMonths[i] ? '' : allMonths[i])}>
-                <div className="sm-bars"><i style={{height: a/max*100 + '%'}}/><i style={{height: b/max*100 + '%'}}/></div>
-                <span>{allMonths[i]}</span>
-            </button>)}
+function PaceChart({ rep, current, prior, month, onMonth }) {
+    const actual=monthlyPace(current,rep?.goal??companyGoal);
+    const comparison=rep?monthlyPace(companyNow,companyGoal):monthlyPace(prior,companyGoal);
+    const name=rep?.name??'JSI';
+    const compareName=rep?'JSI overall':'2025 at same goal';
+    const [focus,setFocus]=useState(null);
+    const cursor=focus??month??newest;
+    const top=Math.max(100,Math.ceil(Math.max(...actual,...comparison)/25)*25);
+    const bottom=Math.min(0,Math.floor(Math.min(...actual,...comparison)/25)*25);
+    const X=i=>42+i*(646/(MONTHS.length-1));
+    const Y=v=>12+(top-v)/(top-bottom)*146;
+    const path=a=>a.map((v,i)=>(i?'L':'M')+X(i)+','+Y(v)).join(' ');
+    const grid=[top,top-(top-bottom)/4,top-(top-bottom)/2,bottom+(top-bottom)/4,bottom];
+    return <section className="sm-card sm-pace" aria-labelledby="sm-pace-title">
+        <div className="sm-section-head"><div><h2 id="sm-pace-title">Pace to annual goal</h2><p>Cumulative bookings as a share of the full-year goal</p></div>
+            <div className="sm-legend"><span><i/>{name} <b>{pct(actual[cursor])}</b></span><span><i/>{compareName} <b>{pct(comparison[cursor])}</b></span><time>{MONTHS[cursor]}</time></div>
         </div>
-    </div>);
+        <svg className="sm-pace-plot" viewBox="0 0 710 172" role="img" aria-label={MONTHS[cursor]+': '+name+' '+pct(actual[cursor])+' and '+compareName+' '+pct(comparison[cursor])}>
+            {grid.map(v=><g key={v}><line x1="42" x2="688" y1={Y(v)} y2={Y(v)} className="sm-gridline"/><text x="34" y={Y(v)+3} textAnchor="end">{Number(v.toFixed(1))}%</text></g>)}
+            <path d={path(comparison)} className="sm-comparison-line"/>
+            <path d={path(actual)} className="sm-actual-line"/>
+            <line x1={X(cursor)} x2={X(cursor)} y1="12" y2="158" className="sm-guide"/>
+            <circle cx={X(cursor)} cy={Y(comparison[cursor])} r="4" className="sm-compare-point"/>
+            <circle cx={X(cursor)} cy={Y(actual[cursor])} r="5" className="sm-actual-point"/>
+        </svg>
+        <div className="sm-months" role="group" aria-label="Filter Orbit by booking month">
+            {MONTHS.map((m,i)=><button key={m} type="button" aria-pressed={month===i}
+                onMouseEnter={()=>setFocus(i)} onMouseLeave={()=>setFocus(null)} onFocus={()=>setFocus(i)} onBlur={()=>setFocus(null)}
+                aria-label={m+' bookings: '+pct(actual[i])+' of goal'} onClick={()=>onMonth(month===i?null:i)}>{m}</button>)}
+        </div>
+    </section>;
 }
 
-export default function SalesManagement({ theme }) {
-    const [period, setPeriod] = useState('ytd');
-    const [repId, setRepId] = useState('');
-    const [month, setMonth] = useState('');
-    const [mode, setMode] = useState('dealer');
-    const [selection, setSelection] = useState('');
-    const [orderId, setOrderId] = useState('');
-    const rep = reps.find(item => item.id === repId);
-    const current = scoped(2026, period, repId);
-    const prior = scoped(2025, period, repId);
-    const currentTotal = sum(current);
-    const priorTotal = sum(prior);
-    const goal = rep?.goal ?? reps.reduce((n, r) => n + r.goal, 0);
-    const drill = month ? current.filter(o => o.month === month) : current;
-    const companyPeriod = scoped(2026,period,'');
-    const company = month ? companyPeriod.filter(o=>o.month===month) : companyPeriod;
-    const selected = selection ? drill.filter(o => o[mode] === selection) : drill;
-    const order = selected.find(o => o.id === orderId);
-    const ranked = reps.map(r => ({...r, amount: sum(scoped(2026, period, r.id)), yoy: trend(sum(scoped(2026, period, r.id)), sum(scoped(2025, period, r.id)))})).sort((a, b) => b.amount - a.amount);
-    const resetDrill = () => { setMonth(''); setSelection(''); setOrderId(''); };
-    const selectRep = id => { setRepId(id); resetDrill(); };
-    const colors = theme.colors;
+function Kpis({ rep, selected }) {
+    const yoyGap=rep && selected.yoy!=null && companySummary.yoy!=null ? selected.yoy-companySummary.yoy : null;
+    const left=selected.goal-selected.bookings;
+    return <div className="sm-kpis" aria-label="Year to date metrics">
+        <div><span>YTD bookings</span><strong>{compact.format(selected.bookings)}</strong><small>{cash.format(selected.bookings)} net booked</small></div>
+        <div><span>YoY change</span><strong>{signed(selected.yoy)}</strong><small>{rep ? 'JSI '+signed(companySummary.yoy)+' · '+signed(yoyGap,' pts')+' gap' : 'vs. Jan–Oct '+(YEAR-1)}</small></div>
+        <div><span>Annual goal</span><strong>{pct(selected.pace)}</strong><small>{compact.format(Math.abs(left))} {left>=0?'to go':'over goal'} · {compact.format(selected.goal)} target</small></div>
+    </div>;
+}
 
-    return <section className="sm-shell" style={{'--sm-surface': colors.surface, '--sm-ink': colors.textPrimary, '--sm-muted': colors.textSecondary,
-        '--sm-edge': colors.border || 'rgba(127,127,127,.22)'}}>
+function RepTable({ selected, onSelect }) {
+    return <section className="sm-card sm-rep-card" aria-labelledby="sm-rep-title">
+        <div className="sm-section-head"><div><h2 id="sm-rep-title">Rep groups</h2><p>Pick a group to compare it with JSI.</p></div></div>
+        <table className="sm-rep-table">
+            <thead><tr><th scope="col">Rep group</th><th scope="col">YTD booked</th><th scope="col">YoY</th><th scope="col">Goal %</th></tr></thead>
+            <tbody>{allStats.map(item=><tr key={item.id} data-selected={item.id===selected}>
+                <th scope="row"><button type="button" onClick={()=>onSelect(item.id)} aria-pressed={item.id===selected}><span><b>{item.name}</b><small>{item.region}</small></span><ChevronRight size={14} aria-hidden/></button></th>
+                <td>{compact.format(item.bookings)}</td><td className={item.yoy<0?'sm-negative':''}>{signed(item.yoy)}</td><td>{pct(item.pace)}</td>
+            </tr>)}</tbody>
+        </table>
+    </section>;
+}
+
+export default function SalesManagement({theme}) {
+    const [repId,setRepId]=useState('');
+    const [month,setMonth]=useState(null);
+    const drillRef=useRef(null);
+    const scopeRef=useRef(null);
+    const rep=allStats.find(r=>r.id===repId);
+    const current=rep?companyNow.filter(o=>o.rep===rep.id):companyNow;
+    const select=id=>{setRepId(id);setMonth(null);};
+    const periodLabel=month===null?'Jan–Oct '+YEAR:MONTHS[month]+' '+YEAR;
+    const drill=month===null?current:current.filter(o=>o.monthIndex===month);
+    const benchmark=month===null?companyNow:companyNow.filter(o=>o.monthIndex===month);
+    const colors=theme.colors;
+    return <section className="sm-shell" style={{'--sm-surface':colors.surface,'--sm-ink':colors.textPrimary,'--sm-muted':colors.textSecondary,'--sm-edge':colors.border||'rgba(127,127,127,.22)'}}>
         <header className="sm-heading">
-            <div><div className="sm-kicker"><Telescope size={16} aria-hidden /> SALES LEADERSHIP <span>DEMO DATA</span></div>
-                <h1>Sales Management</h1><p>From company trend to the order behind it.</p></div>
-            <div className="sm-coverage"><Database size={16} aria-hidden /><div><b>Through {COVERAGE}</b><small>Illustrative snapshot · Not live</small></div></div>
+            <div><div className="sm-kicker"><Layers3 size={15} aria-hidden/> Sales leadership</div><h1>Sales Management</h1><p>Yearly pace, compared with JSI.</p></div>
+            <div className="sm-meta"><span className="sm-sample">Sample data</span><span>Through {COVERAGE}</span></div>
         </header>
-        <div className="sm-live-panel"><div><b>Live JSI bookings</b><small>Opens the existing private workspace site. The figures below are examples.</small></div><a className="sm-live-link" href={import.meta.env.VITE_SALES_ORBIT_URL || "https://sales-orbit.jasper-seati-0104.chatgpt.site/reps/"} target="_blank" rel="noopener noreferrer">Open live Sales Orbit <ExternalLink size={14}/></a></div>
-        <div className="sm-toolbar">
-            <nav aria-label="Sales drilldown"><button type="button" onClick={() => selectRep('')} disabled={!rep}>Company</button>
-                {rep && <><ChevronRight size={15} aria-hidden /><span aria-current="page">{rep.name}</span></>}
-            </nav>
-            <div className="sm-select" aria-label="Date range">{periods.map(([key,label]) => <button type="button" key={key} aria-pressed={key === period}
-                onClick={() => { setPeriod(key); resetDrill(); }}>{label}</button>)}</div>
+        <div className="sm-scopebar" ref={scopeRef}>
+            <label><span>View</span><select value={repId} onChange={e=>select(e.target.value)} aria-label="Rep group"><option value="">JSI overall</option>{reps.map(r=><option key={r.id} value={r.id}>{r.name} · {r.region}</option>)}</select></label>
+            <button type="button" className="sm-jump" onClick={()=>{drillRef.current?.scrollIntoView({block:'start'});drillRef.current?.focus({preventScroll:true});}}>Explore bookings <ArrowDown size={14} aria-hidden/></button>
         </div>
-        <div className="sm-metrics">
-            <div><span>{range[period]} 2026 bookings</span><strong>{compact.format(currentTotal)}</strong><small>{cash.format(currentTotal)} across {current.length} orders</small></div>
-            <div><span>Same period last year</span><strong>{compact.format(priorTotal)}</strong><small><Delta value={trend(currentTotal,priorTotal)}/> vs 2025</small></div>
-            <div><span>Full-year goal progress</span><strong>{Math.round(sum(scoped(2026,'ytd',repId)) / goal * 100)}%</strong><small>YTD bookings vs {compact.format(goal)} goal</small></div>
+        <Kpis rep={rep} selected={rep??companySummary}/>
+        <div className="sm-summary">
+            <PaceChart key={repId} rep={rep} current={current} prior={companyPrior} month={month} onMonth={setMonth}/>
+            <RepTable selected={repId} onSelect={id=>{select(id);if(window.matchMedia?.('(max-width: 820px)').matches) scopeRef.current?.scrollIntoView({block:'start'});}}/>
         </div>
-        <div className="sm-overview">
-            <Chart current={current} prior={prior} selectedMonth={month} setSelectedMonth={m => {setMonth(m); setSelection(''); setOrderId('');}} />
-            <div className="sm-card sm-reps"><h2>Rep performance</h2><p>Pick a rep to narrow the view.</p>
-                {ranked.map(r => <button type="button" key={r.id} className="sm-row"
-                    aria-pressed={r.id === repId} onClick={() => selectRep(r.id === repId ? '' : r.id)}>
-                    <i style={{background:r.color}} /><span><b>{r.name}</b><small>{r.region}</small></span>
-                    <span><b>{compact.format(r.amount)}</b><small><Delta value={r.yoy}/></small></span><ChevronRight size={16} aria-hidden />
-                </button>)}
+        <section className="sm-card sm-drill" id="sales-booking-drill" ref={drillRef} tabIndex={-1} aria-labelledby="sm-drill-title">
+            <div className="sm-section-head"><div><h2 id="sm-drill-title">Explore bookings</h2><p>{rep?.name??'JSI overall'} · {periodLabel} · {compact.format(sum(drill))} booked</p></div>
+                {month!==null&&<button className="sm-clear" type="button" onClick={()=>setMonth(null)}>Clear month</button>}
             </div>
-        </div>
-        <div className="sm-card sm-details">
-            <div className="sm-chart-head"><div><h2>{rep ? rep.name + ' · ' : ''}What’s driving bookings</h2><p>{month ? month + ' 2026 selected' : range[period] + ' 2026'} · Dealer of record</p></div>
-                <div className="sm-select" aria-label="Group orders by">{modes.map(([key,label]) => <button type="button" key={key} aria-pressed={key === mode} onClick={() => {setMode(key); setSelection(''); setOrderId('');}}>{label}</button>)}</div></div>
-            <div className="sm-detail-grid">
-                <div>{groupOrders(drill,mode).map(g => <button type="button" key={g.name} className="sm-row" aria-pressed={selection === g.name}
-                    onClick={() => {setSelection(selection === g.name ? '' : g.name); setOrderId('');}}>
-                    <span><b>{g.name}</b><small>{g.count} orders</small></span><span><b>{compact.format(g.amount)}</b></span><ChevronRight size={16} aria-hidden /></button>)}</div>
-                <div className="sm-order-list"><h3>{selection || 'Largest orders'} <small>{selected.length} in view</small></h3>
-                    {[...selected].sort((a,b) => b.amount - a.amount).slice(0,8).map(o => <button type="button" className="sm-row" key={o.id} aria-expanded={orderId === o.id}
-                        onClick={() => setOrderId(orderId === o.id ? '' : o.id)}><span><b>{o.project}</b><small>{o.id} · {o.dealer}</small></span><span><b>{cash.format(o.amount)}</b></span><ChevronRight size={16} aria-hidden /></button>)}</div>
-            </div>
-            {order && <section className="sm-order" aria-label="Order detail"><div className="sm-chart-head"><div><h3>{order.id} · {order.project}</h3><p>Booked {order.date} · {order.series}</p></div>
-                <button type="button" className="sm-close" onClick={() => setOrderId('')}>Close</button></div>
-                <dl><div><dt>Dealer of record</dt><dd>{order.dealer}</dd></div><div><dt>Sold to</dt><dd>{order.soldTo}</dd></div>
-                <div><dt>Product line</dt><dd>{cash.format(order.subtotal)}</dd></div>{order.credit !== 0 && <div><dt>Credit line</dt><dd>{cash.format(order.credit)}</dd></div>}
-                <div><dt>Net booked</dt><dd>{cash.format(order.amount)}</dd></div></dl></section>}
-        </div>
-        <OrbitExplorer key={period+':'+repId+':'+month} current={drill} company={company} reps={reps} />
-        <details className="sm-source"><summary><CircleHelp size={16} aria-hidden /> How this view would be sourced</summary>
-            <p>Demo figures are fictional. Production would use a maintained OrdersVista snapshot: signed net order lines, by booking date, with dealer-of-record attribution counted once and sold-to kept separate. Match current and prior periods, and show the same coverage date in charts and any future plugin. Invoiced sales are a separate metric.</p>
-            <p>Production data would require verified rep/dealer mapping and server-side access control. The demo switch does not grant permissions or query OrdersVista.</p>
-        </details>
+            <OrbitExplorer key={repId+':'+month} current={drill} company={benchmark} rep={rep} reps={reps}/>
+        </section>
+        <footer className="sm-foot"><ArrowUpRight size={14} aria-hidden/> Fictional activity for layout review. Bookings are signed net order lines, not invoiced sales.</footer>
     </section>;
 }
