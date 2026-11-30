@@ -1,9 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Settings, User, HelpCircle, LogOut, Moon, Sun } from 'lucide-react';
+import { Settings, User, HelpCircle, LogOut, Moon, Shield, Sun } from 'lucide-react';
 import { isDarkTheme, DESIGN_TOKENS } from '../../design-system/tokens.js';
 
-export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDarkMode, onToggleTheme }) => {
+export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDarkMode, onToggleTheme, showAdminMode, adminMode, onToggleAdminMode }) => {
     const isDark = isDarkTheme(theme);
     const [pos, setPos] = useState(null);
     const menuRef = useRef(null);
@@ -22,7 +22,7 @@ export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDar
 
     useEffect(() => {
         if (show && menuRef.current) {
-            const firstItem = menuRef.current.querySelector('[role="menuitem"]');
+            const firstItem = menuRef.current.querySelector('[role^="menuitem"]');
             if (firstItem) firstItem.focus();
         }
     }, [show]);
@@ -33,7 +33,7 @@ export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDar
             anchorRef?.current?.focus();
         } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            const items = Array.from(menuRef.current.querySelectorAll('[role="menuitem"]'));
+            const items = Array.from(menuRef.current.querySelectorAll('[role^="menuitem"]'));
             const index = items.indexOf(document.activeElement);
             let nextIndex = e.key === 'ArrowDown' ? index + 1 : index - 1;
             if (nextIndex >= items.length) nextIndex = 0;
@@ -47,7 +47,8 @@ export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDar
     const menuItems = [
         { label: 'Settings', action: () => { onNavigate('settings'); onClose(); }, icon: Settings },
         { label: 'App Users', action: () => { onNavigate('members'); onClose(); }, icon: User },
-        { label: 'Dark Mode', action: () => { onToggleTheme(); setTimeout(onClose, 120); }, icon: isDarkMode ? Sun : Moon, toggle: true },
+        { label: 'Dark Mode', action: () => { onToggleTheme(); setTimeout(onClose, 120); }, icon: isDarkMode ? Sun : Moon, toggle: true, checked: isDarkMode },
+        ...(showAdminMode ? [{ label: 'Admin Mode', action: () => { onToggleAdminMode(); onClose(); anchorRef?.current?.focus(); }, icon: Shield, toggle: true, checked: adminMode }] : []),
         { label: 'Help', action: () => { onNavigate('help'); onClose(); }, icon: HelpCircle },
         { label: 'Log Out', action: () => { onNavigate('logout'); onClose(); }, icon: LogOut, danger: true },
     ];
@@ -81,7 +82,8 @@ export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDar
                 {menuItems.map((item, idx) => (
                     <button 
                         key={item.label} 
-                        role="menuitem"
+                        role={item.toggle ? "menuitemcheckbox" : "menuitem"}
+                        aria-checked={item.toggle ? Boolean(item.checked) : undefined}
                         onClick={item.action} 
                         className="w-full text-left flex items-center px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500"
                         style={{ color: item.danger ? theme.colors.error : theme.colors.textPrimary, animation: `profileMenuItemStagger 250ms cubic-bezier(0.16,1,0.3,1) ${idx * 30}ms both` }}
@@ -92,11 +94,11 @@ export const ProfileMenu = ({ show, onClose, onNavigate, theme, anchorRef, isDar
                         <span className="flex-1">{item.label}</span>
                         {item.toggle && (
                             <div className="w-9 h-5 rounded-full relative transition-colors duration-200 flex-shrink-0"
-                                style={{ backgroundColor: isDarkMode ? theme.colors.accent : (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)') }}>
+                                style={{ backgroundColor: item.checked ? theme.colors.accent : (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)') }}>
                                 <div className="absolute top-0.5 w-4 h-4 rounded-full transition-transform duration-200"
                                     style={{
-                                        backgroundColor: isDarkMode ? theme.colors.accentText : '#fff',
-                                        transform: isDarkMode ? 'translateX(17px)' : 'translateX(2px)',
+                                        backgroundColor: item.checked ? theme.colors.accentText : '#fff',
+                                        transform: item.checked ? 'translateX(17px)' : 'translateX(2px)',
                                         boxShadow: '0 1px 2px rgba(0,0,0,0.15)',
                                     }} />
                             </div>

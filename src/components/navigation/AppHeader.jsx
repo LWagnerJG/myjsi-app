@@ -12,7 +12,10 @@ export const AppHeader = React.memo(({
     handleBack,
     showBack,
     userName,
-    profileBtnRef
+    profileBtnRef,
+    showSalesManagement,
+    salesManagementActive,
+    onSalesManagement
 }) => {
     const filterStyle = isDarkMode ? 'brightness(0) invert(1)' : 'none';
     const isHome = !showBack;
@@ -194,6 +197,13 @@ export const AppHeader = React.memo(({
                     </div>
 
                     <div className="flex items-center gap-2 sm:gap-3">
+                        {showSalesManagement && <button
+                            type="button" aria-current={salesManagementActive ? 'page' : undefined}
+                            onClick={onSalesManagement}
+                            className="rounded-full px-3 py-2 text-xs font-semibold whitespace-nowrap focus-visible:outline focus-visible:outline-2"
+                            style={{ color: salesManagementActive ? theme.colors.accentText : theme.colors.textPrimary, backgroundColor: salesManagementActive ? theme.colors.accent : 'transparent' }}>
+                            Sales Management
+                        </button>}
                         <button
                         ref={profileBtnRef}
                         type="button"

@@ -1,5 +1,5 @@
 ﻿import React, { useState, useMemo, useCallback, useEffect, useRef, Suspense } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { lightTheme, darkTheme } from './data/index.js';
 import { DEFAULT_HOME_APPS, allApps } from './constants/apps.js';
 import { INITIAL_OPPORTUNITIES, MY_PROJECTS_DATA, INITIAL_DESIGN_FIRMS, INITIAL_DEALERS, EMPTY_LEAD, STAGES } from './screens/projects/data.js';
@@ -53,6 +53,9 @@ const CreateContentModal = React.lazy(() => import('./screens/community/CreateCo
 const UploadToLibraryModal = React.lazy(() => import('./screens/library/UploadToLibraryModal.jsx').then(m => ({ default: m.UploadToLibraryModal })));
 const CustomsScreen = React.lazy(() => import('./screens/products/CustomsScreen.jsx').then(m => ({ default: m.CustomsScreen })));
 const StudioOnePagerDetailScreen = React.lazy(() => import('./screens/studio/OnePagerDetailScreen.jsx').then(m => ({ default: m.OnePagerDetailScreen })));
+const SalesManagement = React.lazy(() => import('./screens/sales-management/SalesManagement.jsx'));
+// Local demo only. This flag controls preview visibility, not authorization.
+const salesManagementDemoEnabled = import.meta.env.VITE_SALES_MANAGEMENT_DEMO === 'true';
 const ScanScreen = React.lazy(() => import('./screens/scan/ScanScreen.jsx').then(m => ({ default: m.ScanScreen })));
 
 // Legacy underscore routes aliased to their canonical hyphenated slugs
@@ -108,7 +111,7 @@ const pathToScreen = (pathname) => {
     return trimmed ? decodeURI(trimmed) : 'home';
 };
 
-const ScreenRouter = React.memo(({ screenKey, projectsScreenRef, SuspenseFallback, ...rest }) => {
+const ScreenRouter = React.memo(({ screenKey, projectsScreenRef, SuspenseFallback, adminMode, ...rest }) => {
     if (!screenKey) return null;
     const parts = screenKey.split('/');
     const base = parts[0];
@@ -138,6 +141,11 @@ const ScreenRouter = React.memo(({ screenKey, projectsScreenRef, SuspenseFallbac
     if (screenKey === 'samples/cart') return lazyWrap(SamplesScreen, { initialCartOpen: true });
     if (screenKey === 'samples/orders') return lazyWrap(SampleOrdersScreen);
     if (base === 'samples') return lazyWrap(SamplesScreen);
+
+    if (base === 'sales-management') {
+        if (!salesManagementDemoEnabled || !adminMode) return <Navigate to="/" replace />;
+        return lazyWrap(SalesManagement);
+    }
 
     if (base === 'sales' && parts[1]) {
         const salesDetailKey = parts.slice(1).join('/');
@@ -260,6 +268,7 @@ function App() {
     const routerNavigate = useNavigate();
     const location = useLocation();
 
+    const [adminMode, setAdminMode] = useState(false);
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [cart, setCart] = usePersistentState('samples.cart', {});
     const [sampleOrders, setSampleOrders] = usePersistentState('samples.orders', INITIAL_SAMPLE_ORDERS);
@@ -349,6 +358,7 @@ function App() {
 
     const screenLabel = useMemo(() => {
         if (!currentScreen || currentScreen === 'home') return 'Home';
+        if (currentScreen === 'sales-management') return 'Sales Management';
         if (currentScreen === 'active-projects' || currentScreen.split('/')[0] === 'projects') return 'MyWorkspace';
         const app = allApps.find(a => a.route === currentScreen.split('/')[0]);
         return app?.name || currentScreen.split('/')[0].replace(/-/g, ' ');
@@ -709,16 +719,19 @@ function App() {
                     onProfileClick={toggleProfileMenu}
                     isDarkMode={isDarkMode}
                     profileBtnRef={profileBtnRef}
+                    showSalesManagement={salesManagementDemoEnabled && adminMode}
+                    salesManagementActive={currentScreen === 'sales-management'}
+                    onSalesManagement={() => handleNavigate('sales-management')}
                 />
                 <main className="flex-1 overflow-hidden max-w-content mx-auto w-full" style={{ backgroundColor: currentTheme.colors.background }}>
                     <AnimatedScreenWrapper screenKey={transitionScreen} direction={lastNavigationDirection}>
                         <ErrorBoundary screenKey={currentScreen} theme={currentTheme}>
-                            <ScreenRouter screenKey={currentScreen} projectsScreenRef={projectsScreenRef} SuspenseFallback={suspenseFallbackFor(currentScreen)} {...screenProps} />
+                            <ScreenRouter screenKey={currentScreen} adminMode={adminMode} projectsScreenRef={projectsScreenRef} SuspenseFallback={suspenseFallbackFor(currentScreen)} {...screenProps} />
                         </ErrorBoundary>
                     </AnimatedScreenWrapper>
                 </main>
                 {showProfileMenu && (
-                    <ProfileMenu show={showProfileMenu} onClose={closeProfileMenu} onNavigate={handleNavigate} theme={currentTheme} anchorRef={profileBtnRef} isDarkMode={isDarkMode} onToggleTheme={handleToggleTheme} />
+                    <ProfileMenu show={showProfileMenu} onClose={closeProfileMenu} onNavigate={handleNavigate} theme={currentTheme} anchorRef={profileBtnRef} isDarkMode={isDarkMode} onToggleTheme={handleToggleTheme} showAdminMode={salesManagementDemoEnabled} adminMode={adminMode} onToggleAdminMode={() => setAdminMode(value => !value)} />
                 )}
                 <VoiceModal message={voiceMessage} show={!!voiceMessage} theme={currentTheme} />
                 <SuccessToast message={successMessage} show={!!successMessage} theme={currentTheme} />
